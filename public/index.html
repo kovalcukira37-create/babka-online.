@@ -190,16 +190,27 @@ area.onpointermove=e=>{
   if(e.pointerId===stickId)stickMove(e);
 };
 
+
 function reset(){
   stickId=null;
   mx=my=0;
   stick.style.transform="translate(0,0)";
 }
 
+area.onpointerdown=e=>{
+  stickId=e.pointerId;
+  area.setPointerCapture(e.pointerId);
+  stickMove(e);
+};
+
+area.onpointermove=e=>{
+  if(e.pointerId===stickId)stickMove(e);
+};
+
 area.onpointerup=reset;
 area.onpointercancel=reset;
 
-// Спочатку запускаємо 3D-сцену
+// Запускаємо 3D-сцену
 init();
 
 // Керування камерою
@@ -215,7 +226,8 @@ renderer.domElement.onpointerdown=e=>{
 
 renderer.domElement.onpointermove=e=>{
   if(e.pointerId!==lookId)return;
-  let dx=e.clientX-lx,dy=e.clientY-ly;
+  let dx=e.clientX-lx;
+  let dy=e.clientY-ly;
   lx=e.clientX;
   ly=e.clientY;
   yaw-=dx*.006;
@@ -223,23 +235,21 @@ renderer.domElement.onpointermove=e=>{
 };
 
 renderer.domElement.onpointerup=()=>lookId=null;
+renderer.domElement.onpointercancel=()=>lookId=null;
 
 setInterval(()=>{
   if(!started||!state||hidden||Date.now()-lastMove<85)return;
+
   lastMove=Date.now();
-  let dx=Math.sin(yaw)*my+Math.cos(yaw)*mx,
-      dy=Math.cos(yaw)*my-Math.sin(yaw)*mx;
-  if(Math.hypot(dx,dy)>.08)
+
+  let dx=Math.sin(yaw)*my+Math.cos(yaw)*mx;
+  let dy=Math.cos(yaw)*my-Math.sin(yaw)*mx;
+
+  if(Math.hypot(dx,dy)>.08){
     socket.emit("move",{dx,dy,running:run});
+  }
 },45);
 
-})();
-
-area.onpointerdown=e=>{stickId=e.pointerId;area.setPointerCapture(e.pointerId);stickMove(e)};area.onpointermove=e=>{if(e.pointerId===stickId)stickMove(e)};function reset(){stickId=null;mx=my=0;stick.style.transform="translate(0,0)"}area.onpointerup=reset;area.onpointercancel=reset;
-let lookId=null,lx=0,ly=0;renderer.domElement.onpointerdown=e=>{if(e.clientX<innerWidth*.38&&e.clientY>innerHeight*.55)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)};
-renderer.domElement.onpointermove=e=>{if(e.pointerId!==lookId)return;let dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;yaw-=dx*.006;pitch=Math.max(-1.1,Math.min(1.1,pitch-dy*.005))};renderer.domElement.onpointerup=()=>lookId=null;
-setInterval(()=>{if(!started||!state||hidden||Date.now()-lastMove<85)return;lastMove=Date.now();let dx=Math.sin(yaw)*my+Math.cos(yaw)*mx,dy=Math.cos(yaw)*my-Math.sin(yaw)*mx;if(Math.hypot(dx,dy)>.08)socket.emit("move",{dx,dy,running:run})},45);
-init();
 })();
 </script>
 </body>
