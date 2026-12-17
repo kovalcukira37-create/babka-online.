@@ -137,7 +137,24 @@ function loop(){requestAnimationFrame(loop);if(!renderer)return;let d=clock.getD
 socket.on("connect",()=>status("Підключено до сервера! Створи кімнату або введи код друга."));
 socket.on("disconnect",()=>status("З'єднання втрачено. Перевір інтернет і онови сторінку."));
 socket.on("connect_error",()=>status("Не вдалося підключитися до сервера."));
-socket.on("joined",d=>{roomCode=d.code;isHost=d.host;$("room").textContent="Кімната: "+roomCode;$("copy").disabled=false;status("Кімната "+roomCode+" створена. Надішли код другу!");say("Код кімнати: "+roomCode)});
+socket.on("joined",d=>{
+  roomCode=d.code;
+  isHost=d.host;
+
+  $("room").textContent="Кімната: "+roomCode;
+  $("copy").disabled=false;
+
+  if(isHost){
+    $("startGame").style.display="block";
+    $("startGame").disabled=true;
+    $("startGame").textContent="ЧЕКАЄМО ДРУГА (1/2)";
+    status("Кімнату створено! Чекаємо на друга.");
+  }else{
+    status("Ти приєднався до кімнати! Чекаємо запуску.");
+  }
+
+  say("Код кімнати: "+roomCode);
+});
 socket.on("state",update);socket.on("notice",say);socket.on("errorMessage",say);socket.on("gameStarted",()=>{$("lobby").style.display="none";$("hud").style.display="block";started=true;say("Знайдіть ключ і виберіться разом!")});
 socket.on("ended",d=>{$("end").style.display="flex";$("endTitle").textContent=d.winner==="players"?"ВИ ВРЯТУВАЛИСЯ!":"БАБКА ВАС СПІЙМАЛА";$("endText").textContent=d.message});
 $("create").onclick=()=>{let name=$("name").value.trim()||"Гравець";socket.emit("createRoom",{name});status("Створюємо кімнату...")};
