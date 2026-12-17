@@ -5,14 +5,11 @@ const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: "*" }
-});
+const io = new Server(server, { cors: { origin: "*" } });
 const PORT = process.env.PORT || 3000;
+
 app.use(express.static("public"));
-app.get("/", (req, res) => {
-  res.sendFile(__dirname + "/public/index.html");
-});
+app.get("/", (req, res) => res.sendFile(__dirname + "/public/index.html"));
 app.get("/health", (_req, res) => res.json({ ok: true, game: "BABKA 5.0" }));
 
 const MAP = [
@@ -40,9 +37,9 @@ const names = ["Гравець 1", "Гравець 2"];
 
 const ITEMS = [
   {id:"frontkey", x:5,y:2, label:"Ключ дверей", icon:"🗝️"},
-  {id:"carkey", x:15,y:3, label:"Ключ авто", icon:"🔑"},
-  {id:"crowbar", x:3,y:8, label:"Монтування", icon:"🔧"},
-  {id:"gas", x:11,y:11, label:"Каністра", icon:"⛽"}
+  {id:"carkey",   x:15,y:3, label:"Ключ авто",   icon:"🔑"},
+  {id:"crowbar",  x:3,y:8, label:"Монтування",  icon:"🔧"},
+  {id:"gas",      x:11,y:11,label:"Каністра",   icon:"⛽"}
 ];
 
 const HIDES = [{x:2,y:6},{x:14,y:8},{x:7,y:12}];
@@ -52,29 +49,43 @@ const PATROL = [
 ];
 
 function code(){ return crypto.randomBytes(3).toString("hex").toUpperCase(); }
+
 function tileBlocked(x,y){
   const tx=Math.floor(x), ty=Math.floor(y);
   return tx<0||ty<0||tx>=W||ty>=H||MAP[ty][tx]==="#";
 }
+
 function makeRoom(id, hostId){
   return {
-    id, hostId, players:{}, items:ITEMS.map(i=>({...i,taken:false})),
-    granny:{x:9.5,y:5.5,state:"patrol",patrol:0,target:null,alert:0,lastNoise:null},
+    id, hostId, players:{},
+    items:ITEMS.map(i=>({...i,taken:false})),
+    granny:{x:9.5,y:5.5,state:"patrol",patrol:0,target:null,alert:0},
     started:false, ended:false, winner:null, created:Date.now()
   };
 }
+
 function publicState(r){
   return {
-    code:r.id, started:r.started, ended:r.ended, winner:r.winner,
+    code:r.id,
+    started:r.started,
+    ended:r.ended,
+    winner:r.winner,
+    hostId:r.hostId,
+    playersCount:Object.keys(r.players).length,
     players:Object.values(r.players).map(p=>({
-      id:p.id,name:p.name,x:p.x,y:p.y,hidden:p.hidden,items:p.items
+      id:p.id, name:p.name, x:p.x, y:p.y,
+      hidden:p.hidden, items:p.items
     })),
-    items:r.items.map(i=>({id:i.id,x:i.x,y:i.y,label:i.label,icon:i.icon,taken:i.taken})),
-    granny:{x:r.granny.x,y:r.granny.y,state:r.granny.state},
+    items:r.items.map(i=>({
+      id:i.id, x:i.x, y:i.y,
+      label:i.label, icon:i.icon, taken:i.taken
+    })),
+    granny:{x:r.granny.x, y:r.granny.y, state:r.granny.state},
     map:MAP
   };
 }
-function emitRoom(r){ io.to(r.id).emit("state",publicState(r)); }
+
+function emitRoom(r){ io.to(r.id).emit("state", publicState(r)); }
 
 function pathStep(from,to){
   const sx=Math.floor(from.x), sy=Math.floor(from.y);
@@ -83,15 +94,16 @@ function pathStep(from,to){
   const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
   while(q.length){
     const [x,y]=q.shift();
-    if(x===gx&&y===gy)break;
+    if(x===gx&&y===gy) break;
     for(const [dx,dy] of dirs){
-      const nx=x+dx,ny=y+dy,k=nx+","+ny;
-      if(tileBlocked(nx+.5,ny+.5)||prev.has(k))continue;
-      prev.set(k,x+","+y);q.push([nx,ny]);
+      const nx=x+dx, ny=y+dy, k=nx+","+ny;
+      if(tileBlocked(nx+.5,ny+.5)||prev.has(k)) continue;
+      prev.set(k,x+","+y);
+      q.push([nx,ny]);
     }
   }
   let k=gx+","+gy;
-  if(!prev.has(k))return null;
+  if(!prev.has(k)) return null;
   const route=[];
   while(k){
     const [x,y]=k.split(",").map(Number);
@@ -101,6 +113,7 @@ function pathStep(from,to){
   route.reverse();
   return route[1]||route[0];
 }
+
 function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
 
 function updateGranny(r,dt){
@@ -118,7 +131,7 @@ function updateGranny(r,dt){
     if(g.alert<=0) g.state="search";
   }
   if(g.state==="search"&&g.target&&dist(g,g.target)<.35){
-    g.state="patrol";g.target=null;
+    g.state="patrol"; g.target=null;
   }
   if(g.state==="patrol"){
     const t=PATROL[g.patrol];
@@ -126,38 +139,50 @@ function updateGranny(r,dt){
     if(dist(g,g.target)<.3) g.patrol=(g.patrol+1)%PATROL.length;
   }
   if(g.state==="search"&&!g.target) g.state="patrol";
+
   if(g.target){
     const n=pathStep(g,g.target);
     if(n){
-      const dx=n.x-g.x,dy=n.y-g.y;
+      const dx=n.x-g.x, dy=n.y-g.y;
       const m=Math.hypot(dx,dy)||1;
       const s=g.state==="chase"?1.35:.7;
       g.x+=dx/m*s*dt;
       g.y+=dy/m*s*dt;
     }
   }
+
   for(const p of Object.values(r.players)){
     if(!p.hidden&&dist(g,p)<.45){
-      r.ended=true;r.winner="granny";
-      io.to(r.id).emit("ended",{winner:"granny",message:"Бабка спіймала команду!"});
+      r.ended=true; r.winner="granny";
+      io.to(r.id).emit("ended",{
+        winner:"granny",
+        message:"Бабка спіймала команду!"
+      });
     }
   }
 }
 
 io.on("connection", socket=>{
+  console.log("connect", socket.id);
+
   socket.on("createRoom", ({name}={})=>{
     let id=code();
     while(rooms.has(id)) id=code();
     const r=makeRoom(id,socket.id);
     rooms.set(id,r);
+
     r.players[socket.id]={
-      id:socket.id,name:String(name||names[0]).slice(0,16),
-      x:1.5,y:1.5,hidden:false,items:[]
+      id:socket.id,
+      name:String(name||names[0]).slice(0,16),
+      x:1.5, y:1.5, hidden:false, items:[]
     };
+
     socket.join(id);
     socket.data.room=id;
-    socket.emit("joined",{code:id,host:true});
+
+    socket.emit("joined",{code:id,host:true,hostId:r.hostId});
     emitRoom(r);
+    setTimeout(()=>emitRoom(r),150);
   });
 
   socket.on("joinRoom", ({code:raw,name}={})=>{
@@ -167,18 +192,24 @@ io.on("connection", socket=>{
     if(Object.keys(r.players).length>=MAX_PLAYERS)
       return socket.emit("errorMessage","У кімнаті вже 2 гравці.");
     if(r.started) return socket.emit("errorMessage","Гра вже почалася.");
+
     r.players[socket.id]={
-      id:socket.id,name:String(name||names[1]).slice(0,16),
-      x:2.5,y:1.5,hidden:false,items:[]
+      id:socket.id,
+      name:String(name||names[1]).slice(0,16),
+      x:2.5, y:1.5, hidden:false, items:[]
     };
     socket.join(id);
     socket.data.room=id;
-    socket.emit("joined",{code:id,host:false});
+
+    socket.emit("joined",{code:id,host:false,hostId:r.hostId});
     io.to(id).emit("notice","Друг приєднався! Можна починати.");
+
     emitRoom(r);
+    setTimeout(()=>emitRoom(r),150);
+    setTimeout(()=>emitRoom(r),400);
   });
 
-  socket.on("startGame",()=>{
+  socket.on("startGame", ()=>{
     const r=rooms.get(socket.data.room);
     if(!r||r.hostId!==socket.id) return;
     if(Object.keys(r.players).length!==2)
@@ -196,7 +227,7 @@ io.on("connection", socket=>{
     dx=Math.max(-1,Math.min(1,Number(dx)||0));
     dy=Math.max(-1,Math.min(1,Number(dy)||0));
     const mag=Math.hypot(dx,dy)||1;
-    dx/=mag;dy/=mag;
+    dx/=mag; dy/=mag;
     const speed=running?2.7:1.7;
     const step=speed*.09;
     const nx=p.x+dx*step, ny=p.y+dy*step;
@@ -214,6 +245,7 @@ io.on("connection", socket=>{
     if(!r||!r.started||r.ended) return;
     const p=r.players[socket.id];
     if(!p||p.hidden) return;
+
     const it=r.items.find(i=>i.id===itemId&&!i.taken);
     if(it&&dist(p,{x:it.x+.5,y:it.y+.5})<1.0){
       it.taken=true;
@@ -222,13 +254,17 @@ io.on("connection", socket=>{
       emitRoom(r);
       return;
     }
+
     const nearExit=dist(p,{x:16.5,y:15.5})<1.3;
     if(nearExit){
       const hasKey=p.items.includes("frontkey") ||
         Object.values(r.players).some(q=>q.items.includes("frontkey"));
       if(hasKey){
-        r.ended=true;r.winner="players";
-        io.to(r.id).emit("ended",{winner:"players",message:"Ви разом вибралися з будинку!"});
+        r.ended=true; r.winner="players";
+        io.to(r.id).emit("ended",{
+          winner:"players",
+          message:"Ви разом вибралися з будинку!"
+        });
       } else {
         socket.emit("notice","Потрібен ключ від головних дверей.");
       }
@@ -237,18 +273,19 @@ io.on("connection", socket=>{
     }
   });
 
-  socket.on("toggleHide",()=>{
+  socket.on("toggleHide", ()=>{
     const r=rooms.get(socket.data.room);
     if(!r||!r.started||r.ended) return;
     const p=r.players[socket.id];
     if(!p) return;
+
     if(p.hidden){
-      p.hidden=false;p.hideSpot=null;
+      p.hidden=false; p.hideSpot=null;
       socket.emit("notice","Ти виліз зі схованки.");
     } else {
-      const tx=Math.floor(p.x),ty=Math.floor(p.y);
+      const tx=Math.floor(p.x), ty=Math.floor(p.y);
       if(HIDES.some(h=>h.x===tx&&h.y===ty)){
-        p.hidden=true;p.hideSpot={x:tx,y:ty};
+        p.hidden=true; p.hideSpot={x:tx,y:ty};
         socket.emit("notice","Ти сховався.");
       } else {
         socket.emit("notice","Підійди до позначеної схованки.");
@@ -276,7 +313,8 @@ io.on("connection", socket=>{
     emitRoom(r);
   });
 
-  socket.on("disconnect",()=>{
+  socket.on("disconnect", ()=>{
+    console.log("disconnect", socket.id);
     const id=socket.data.room;
     const r=rooms.get(id);
     if(!r) return;
@@ -298,4 +336,4 @@ setInterval(()=>{
   }
 },100);
 
-server.listen(PORT,()=>console.log("BABKA 5.0 server listening on "+PORT));
+server.listen(PORT, ()=>console.log("BABKA 5.0 server listening on "+PORT));
