@@ -8,6 +8,9 @@ const server = http.createServer(app);
 const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 app.use(express.static("public"));
+app.get("/", (req, res) => {
+  res.sendFile(__dirname + "/public/index.html");
+});
 app.get("/health", (_req, res) => res.json({ ok: true, game: "BABKA 4.0" }));
 
 // Shared tile map. # = wall; all coordinates are tile coordinates.
