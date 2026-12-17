@@ -165,7 +165,76 @@ $("copy").onclick=async()=>{if(!roomCode)return;try{if(navigator.clipboard&&navi
 $("use").onclick=()=>{let p=state?.players.find(p=>p.id===socket.id);if(!p)return;let it=state.items.filter(i=>!i.taken).sort((a,b)=>Math.hypot(a.x+.5-p.x,a.y+.5-p.y)-Math.hypot(b.x+.5-p.x,b.y+.5-p.y))[0];if(it&&Math.hypot(it.x+.5-p.x,it.y+.5-p.y)<1.25)socket.emit("interact",{itemId:it.id});else socket.emit("interact",{})};
 $("hide").onclick=()=>socket.emit("toggleHide");$("drop").onclick=()=>{let p=state?.players.find(p=>p.id===socket.id);if(p?.items?.length)socket.emit("dropItem",{itemId:p.items[p.items.length-1]});else say("Немає предметів")};
 $("run").onpointerdown=()=>run=true;$("run").onpointerup=$("run").onpointercancel=()=>run=false;
-let stickId=null;const area=$("stickArea"),stick=$("stick");function stickMove(e){let r=area.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,n=Math.hypot(dx,dy),max=48;if(n>max){dx=dx/n*max;dy=dy/n*max}mx=dx/max;my=-dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}
+
+let stickId=null;
+const area=$("stickArea"),stick=$("stick");
+
+function stickMove(e){
+  let r=area.getBoundingClientRect(),
+      dx=e.clientX-r.left-r.width/2,
+      dy=e.clientY-r.top-r.height/2,
+      n=Math.hypot(dx,dy),max=48;
+
+  if(n>max){dx=dx/n*max;dy=dy/n*max}
+  mx=dx/max;
+  my=-dy/max;
+  stick.style.transform=`translate(${dx}px,${dy}px)`;
+}
+
+area.onpointerdown=e=>{
+  stickId=e.pointerId;
+  area.setPointerCapture(e.pointerId);
+  stickMove(e);
+};
+area.onpointermove=e=>{
+  if(e.pointerId===stickId)stickMove(e);
+};
+
+function reset(){
+  stickId=null;
+  mx=my=0;
+  stick.style.transform="translate(0,0)";
+}
+
+area.onpointerup=reset;
+area.onpointercancel=reset;
+
+// Спочатку запускаємо 3D-сцену
+init();
+
+// Керування камерою
+let lookId=null,lx=0,ly=0;
+
+renderer.domElement.onpointerdown=e=>{
+  if(e.clientX<innerWidth*.38&&e.clientY>innerHeight*.55)return;
+  lookId=e.pointerId;
+  lx=e.clientX;
+  ly=e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+};
+
+renderer.domElement.onpointermove=e=>{
+  if(e.pointerId!==lookId)return;
+  let dx=e.clientX-lx,dy=e.clientY-ly;
+  lx=e.clientX;
+  ly=e.clientY;
+  yaw-=dx*.006;
+  pitch=Math.max(-1.1,Math.min(1.1,pitch-dy*.005));
+};
+
+renderer.domElement.onpointerup=()=>lookId=null;
+
+setInterval(()=>{
+  if(!started||!state||hidden||Date.now()-lastMove<85)return;
+  lastMove=Date.now();
+  let dx=Math.sin(yaw)*my+Math.cos(yaw)*mx,
+      dy=Math.cos(yaw)*my-Math.sin(yaw)*mx;
+  if(Math.hypot(dx,dy)>.08)
+    socket.emit("move",{dx,dy,running:run});
+},45);
+
+})();
+
 area.onpointerdown=e=>{stickId=e.pointerId;area.setPointerCapture(e.pointerId);stickMove(e)};area.onpointermove=e=>{if(e.pointerId===stickId)stickMove(e)};function reset(){stickId=null;mx=my=0;stick.style.transform="translate(0,0)"}area.onpointerup=reset;area.onpointercancel=reset;
 let lookId=null,lx=0,ly=0;renderer.domElement.onpointerdown=e=>{if(e.clientX<innerWidth*.38&&e.clientY>innerHeight*.55)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)};
 renderer.domElement.onpointermove=e=>{if(e.pointerId!==lookId)return;let dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;yaw-=dx*.006;pitch=Math.max(-1.1,Math.min(1.1,pitch-dy*.005))};renderer.domElement.onpointerup=()=>lookId=null;
