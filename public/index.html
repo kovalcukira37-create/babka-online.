@@ -31,7 +31,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #lobbyPlayers{display:flex;gap:8px;margin-top:10px}
 .playerSlot{flex:1;min-width:0;text-align:center;padding:11px 5px;background:#17221b;border:1px solid #536553;border-radius:10px;font-size:12px;overflow-wrap:anywhere;color:#cbd5c9}
 .playerSlot b{display:block;font-size:13px;margin-bottom:5px;color:#fff}
-#startGame{display:none;background:#71402f;margin-top:15px}
+#startGame{display:none;background:#71402f;margin-top:15px;font-size:15px;letter-spacing:1px;transition:.2s}
+#startGame:not(:disabled){background:#3a6b3a;animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 #6d9c6d88}50%{box-shadow:0 0 0 12px #6d9c6d00}}
 #hud{display:none;position:fixed;inset:0;pointer-events:none;z-index:5}
 #top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px}
 .hudbox{background:#07100ddd;border:1px solid #78877a;border-radius:9px;padding:8px 12px;font-size:12px;backdrop-filter:blur(4px)}
@@ -56,83 +58,93 @@ button:disabled{opacity:.4;cursor:not-allowed}
 </head>
 <body>
 <div id="game"></div>
+
 <div id="lobby">
  <div id="lobbyCard" class="panel">
   <h1>BABKA 5.0</h1>
   <small>3D ONLINE • ГРА З ДРУГОМ</small>
+
   <div class="lobbyTitle">👤 1. Твоє ім'я</div>
   <input id="name" maxlength="16" value="Гравець" placeholder="Введи ім'я">
+
   <div class="lobbyTitle">🏠 2. Створи кімнату</div>
   <div class="lobbyHelp">Ти станеш господарем кімнати. Після створення надішли код другу.</div>
   <div class="actions">
    <button id="create">➕ СТВОРИТИ КІМНАТУ</button>
    <button id="copy" disabled>📋 СКОПІЮВАТИ КОД ДЛЯ ДРУГА</button>
   </div>
+
   <div class="lobbyTitle">🤝 3. Приєднайся до друга</div>
   <div class="lobbyHelp">Якщо кімнату створив друг — введи його код нижче.</div>
   <div id="join">
-   <input id="code" maxlength="6" placeholder="КОД КІМНАТИ" autocomplete="off">
+   <input id="code" maxlength="6" placeholder="КОД КІМНАТИ" autocomplete="off" inputmode="text" autocapitalize="characters">
    <button id="enter">УВІЙТИ ДО КІМНАТИ</button>
   </div>
+
   <div class="lobbyTitle">👥 Гравці в кімнаті</div>
   <div id="lobbyPlayers">
    <div class="playerSlot"><b>Гравець 1</b>Очікуємо...</div>
    <div class="playerSlot"><b>Гравець 2</b>Очікуємо друга...</div>
   </div>
+
   <button id="startGame">🎮 ПОЧАТИ ГРУ</button>
   <div id="status">Підключення до сервера...</div>
  </div>
 </div>
 
 <div id="hud">
- <div id="top"><div class="hudbox" id="room">Кімната: —</div><div class="hudbox" id="inventory">Інвентар: порожній</div></div>
- <div id="message"></div><div id="cross"></div>
+ <div id="top">
+  <div class="hudbox" id="room">Кімната: —</div>
+  <div class="hudbox" id="inventory">Інвентар: порожній</div>
+ </div>
+ <div id="message"></div>
+ <div id="cross"></div>
  <canvas id="minimap" width="220" height="220"></canvas>
  <div id="hint">Проведи пальцем праворуч, щоб оглянутися</div>
  <div id="stamina"><div id="staminaFill"></div></div>
  <div id="stickArea"><div id="base"></div><div id="stick"></div></div>
- <div id="buttons"><button id="run">🏃 БІГ</button><button id="use">✋ ДІЯ</button><button id="hide">🫣 СХОВАТИСЬ</button><button id="drop">📦 ВИКИНУТИ</button></div>
+ <div id="buttons">
+  <button id="run">🏃 БІГ</button>
+  <button id="use">✋ ДІЯ</button>
+  <button id="hide">🫣 СХОВАТИСЬ</button>
+  <button id="drop">📦 ВИКИНУТИ</button>
+ </div>
 </div>
+
 <div id="flash"></div>
-<div id="end"><div class="panel"><h2 id="endTitle">Гру завершено</h2><p id="endText"></p><button onclick="location.reload()">У МЕНЮ</button></div></div>
+
+<div id="end">
+ <div class="panel">
+  <h2 id="endTitle">Гру завершено</h2>
+  <p id="endText"></p>
+  <button onclick="location.reload()">У МЕНЮ</button>
+ </div>
+</div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 (()=>{
-const $=id=>document.getElementById(id),socket=io();
-let roomCode="",isHost=false,started=false,state=null;
+const $=id=>document.getElementById(id);
+const socket=io();
+
+let roomCode="", isHost=false, started=false, state=null;
 let scene,camera,renderer,clock,world=false;
-let yaw=0,pitch=0,mx=0,my=0,run=false,hidden=false,lastMove=0;
-let stamina=100,running=false;
-let players=new Map(),items=new Map(),granny=null,grannyTarget=null;
-let msgTimer,flashTimer;
+let yaw=0, pitch=0, mx=0, my=0, running=false, hidden=false, lastMove=0;
+let stamina=100;
+let players=new Map(), items=new Map(), granny=null;
+let msgTimer, flashTimer;
 let flashlight=null;
-let audioCtx=null,footstepTimer=0;
-let rainParticles=null,bloodDrops=[];
+let audioCtx=null, footstepTimer=0;
+let rainParticles=null;
+let MAT={};
 
-// === ТЕКСТУРИ (процедурні) ===
-function makeNoiseTexture(size, baseColor, noiseColor, density=0.15){
-  const c=document.createElement('canvas');c.width=c.height=size;
-  const ctx=c.getContext('2d');
-  ctx.fillStyle=baseColor;ctx.fillRect(0,0,size,size);
-  for(let i=0;i<size*size*density;i++){
-    ctx.fillStyle=noiseColor;
-    ctx.globalAlpha=Math.random()*0.5;
-    ctx.fillRect(Math.random()*size,Math.random()*size,1+Math.random()*2,1+Math.random()*2);
-  }
-  ctx.globalAlpha=1;
-  const tex=new THREE.CanvasTexture(c);
-  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  tex.magFilter=THREE.NearestFilter;
-  return tex;
-}
-
+/* ==================== ТЕКСТУРИ ==================== */
 function makeBrickTexture(){
-  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const c=document.createElement('canvas'); c.width=c.height=256;
   const ctx=c.getContext('2d');
-  ctx.fillStyle='#3a3f38';ctx.fillRect(0,0,256,256);
-  const bw=64,bh=32;
+  ctx.fillStyle='#3a3f38'; ctx.fillRect(0,0,256,256);
+  const bw=64, bh=32;
   for(let y=0;y<256;y+=bh){
     for(let x=0;x<256;x+=bw){
       const ox=(Math.floor(y/bh)%2)*bw/2;
@@ -142,16 +154,15 @@ function makeBrickTexture(){
       ctx.fillRect(x+ox+2,y+bh-4,bw-4,2);
     }
   }
-  const tex=new THREE.CanvasTexture(c);
-  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  tex.repeat.set(1,1);
-  return tex;
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  return t;
 }
 
 function makeWoodTexture(){
-  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const c=document.createElement('canvas'); c.width=c.height=256;
   const ctx=c.getContext('2d');
-  ctx.fillStyle='#4a3626';ctx.fillRect(0,0,256,256);
+  ctx.fillStyle='#4a3626'; ctx.fillRect(0,0,256,256);
   for(let i=0;i<200;i++){
     ctx.strokeStyle=`rgba(${30+Math.random()*40},${20+Math.random()*30},${10+Math.random()*20},${Math.random()*0.5})`;
     ctx.lineWidth=1+Math.random()*2;
@@ -165,9 +176,9 @@ function makeWoodTexture(){
 }
 
 function makeFloorTexture(){
-  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const c=document.createElement('canvas'); c.width=c.height=256;
   const ctx=c.getContext('2d');
-  ctx.fillStyle='#2a2e28';ctx.fillRect(0,0,256,256);
+  ctx.fillStyle='#2a2e28'; ctx.fillRect(0,0,256,256);
   for(let y=0;y<256;y+=64){
     for(let x=0;x<256;x+=64){
       ctx.fillStyle=`hsl(80,${5+Math.random()*5}%,${15+Math.random()*8}%)`;
@@ -183,47 +194,45 @@ function makeFloorTexture(){
   return new THREE.CanvasTexture(c);
 }
 
-// === МАТЕРІАЛИ ===
-let MAT={};
+/* ==================== МАТЕРІАЛИ ==================== */
 function initMaterials(){
-  MAT.brick=new THREE.MeshStandardMaterial({map:makeBrickTexture(),roughness:.95,metalness:.05});
-  MAT.brickDark=new THREE.MeshStandardMaterial({map:makeBrickTexture(),color:0x555555,roughness:1});
-  MAT.wood=new THREE.MeshStandardMaterial({map:makeWoodTexture(),roughness:.85});
-  MAT.floor=new THREE.MeshStandardMaterial({map:makeFloorTexture(),roughness:1,metalness:0});
-  MAT.metal=new THREE.MeshStandardMaterial({color:0x69736b,roughness:.5,metalness:.7});
-  MAT.skin=new THREE.MeshStandardMaterial({color:0xb99a82,roughness:.9});
-  MAT.dress=new THREE.MeshStandardMaterial({color:0x392323,roughness:1});
-  MAT.hair=new THREE.MeshStandardMaterial({color:0x77746a,roughness:1});
-  MAT.gold=new THREE.MeshStandardMaterial({color:0xd4b45b,roughness:.35,metalness:.8,emissive:0x3a2800,emissiveIntensity:.4});
-  MAT.door=new THREE.MeshStandardMaterial({map:makeWoodTexture(),color:0x6a4428,roughness:.7});
-  MAT.glow=new THREE.MeshBasicMaterial({color:0xffd4a0});
-  MAT.eye=new THREE.MeshStandardMaterial({color:0x080808,emissive:0x220000,emissiveIntensity:.5});
-  MAT.blood=new THREE.MeshBasicMaterial({color:0x8a0000,transparent:true,opacity:.85});
-  MAT.gasCan=new THREE.MeshStandardMaterial({color:0x9c4c25,roughness:.4,metalness:.6});
+  MAT.brick     = new THREE.MeshStandardMaterial({map:makeBrickTexture(),roughness:.95,metalness:.05});
+  MAT.brickDark = new THREE.MeshStandardMaterial({map:makeBrickTexture(),color:0x555555,roughness:1});
+  MAT.wood      = new THREE.MeshStandardMaterial({map:makeWoodTexture(),roughness:.85});
+  MAT.floor     = new THREE.MeshStandardMaterial({map:makeFloorTexture(),roughness:1});
+  MAT.metal     = new THREE.MeshStandardMaterial({color:0x69736b,roughness:.5,metalness:.7});
+  MAT.skin      = new THREE.MeshStandardMaterial({color:0xb99a82,roughness:.9});
+  MAT.dress     = new THREE.MeshStandardMaterial({color:0x392323,roughness:1});
+  MAT.hair      = new THREE.MeshStandardMaterial({color:0x77746a,roughness:1});
+  MAT.gold      = new THREE.MeshStandardMaterial({color:0xd4b45b,roughness:.35,metalness:.8,emissive:0x3a2800,emissiveIntensity:.4});
+  MAT.door      = new THREE.MeshStandardMaterial({map:makeWoodTexture(),color:0x6a4428,roughness:.7});
+  MAT.glow      = new THREE.MeshBasicMaterial({color:0xffd4a0});
+  MAT.eye       = new THREE.MeshStandardMaterial({color:0x080808,emissive:0x220000,emissiveIntensity:.5});
+  MAT.gasCan    = new THREE.MeshStandardMaterial({color:0x9c4c25,roughness:.4,metalness:.6});
 }
 
-// === АУДІО ===
+/* ==================== АУДІО ==================== */
 function initAudio(){
-  if(audioCtx)return;
-  try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
+  if(audioCtx) return;
+  try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
 }
 function playTone(freq,dur,type='sine',vol=.1){
-  if(!audioCtx)return;
-  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-  o.type=type;o.frequency.value=freq;
+  if(!audioCtx) return;
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type=type; o.frequency.value=freq;
   g.gain.setValueAtTime(vol,audioCtx.currentTime);
   g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
-  o.connect(g);g.connect(audioCtx.destination);
-  o.start();o.stop(audioCtx.currentTime+dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime+dur);
 }
 function playFootstep(){
-  if(!audioCtx)return;
-  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-  o.type='triangle';o.frequency.value=80+Math.random()*40;
+  if(!audioCtx) return;
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type='triangle'; o.frequency.value=80+Math.random()*40;
   g.gain.setValueAtTime(0.08,audioCtx.currentTime);
   g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.08);
-  o.connect(g);g.connect(audioCtx.destination);
-  o.start();o.stop(audioCtx.currentTime+0.08);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime+0.08);
 }
 function playPickup(){
   playTone(880,0.1,'sine',0.15);
@@ -233,28 +242,30 @@ function playAlert(){
   playTone(220,0.3,'sawtooth',0.15);
   setTimeout(()=>playTone(180,0.4,'sawtooth',0.12),150);
 }
-function playHeartbeat(){
-  playTone(60,0.15,'sine',0.2);
-  setTimeout(()=>playTone(50,0.2,'sine',0.15),180);
-}
 
-// === УТИЛІТИ ===
+/* ==================== УТИЛІТИ ==================== */
 function say(t){
-  $("message").textContent=t;$("message").style.opacity=1;
-  clearTimeout(msgTimer);msgTimer=setTimeout(()=>$("message").style.opacity=0,2200);
+  $("message").textContent=t;
+  $("message").style.opacity=1;
+  clearTimeout(msgTimer);
+  msgTimer=setTimeout(()=>$("message").style.opacity=0,2200);
 }
-function status(t){$("status").textContent=t}
+function status(t){ $("status").textContent=t; }
 function flashScreen(color='#f00',dur=150){
-  const f=$("flash");f.style.background=color;f.style.opacity=.4;
-  clearTimeout(flashTimer);flashTimer=setTimeout(()=>f.style.opacity=0,dur);
+  const f=$("flash");
+  f.style.background=color;
+  f.style.opacity=.4;
+  clearTimeout(flashTimer);
+  flashTimer=setTimeout(()=>f.style.opacity=0,dur);
 }
 function box(x,y,z,a,b,c,m,g=scene){
   const o=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),m);
-  o.position.set(x,y,z);o.castShadow=false;o.receiveShadow=false;
-  g.add(o);return o;
+  o.position.set(x,y,z);
+  g.add(o);
+  return o;
 }
 
-// === ІНІЦІАЛІЗАЦІЯ ===
+/* ==================== 3D СЦЕНА ==================== */
 function init(){
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0x090e0c);
@@ -271,20 +282,17 @@ function init(){
   renderer.toneMappingExposure=1.1;
   $("game").appendChild(renderer.domElement);
 
-  // Освітлення
   scene.add(new THREE.HemisphereLight(0xa5b5a6,0x17120e,.9));
   scene.add(new THREE.AmbientLight(0x596653,.35));
 
-  // Місяць / основне джерело
   const moon=new THREE.DirectionalLight(0xaaccff,.6);
   moon.position.set(30,40,20);
   moon.castShadow=true;
   moon.shadow.mapSize.set(1024,1024);
-  moon.shadow.camera.left=-40;moon.shadow.camera.right=40;
-  moon.shadow.camera.top=40;moon.shadow.camera.bottom=-40;
+  moon.shadow.camera.left=-40; moon.shadow.camera.right=40;
+  moon.shadow.camera.top=40;   moon.shadow.camera.bottom=-40;
   scene.add(moon);
 
-  // Ліхтарик на камері
   flashlight=new THREE.SpotLight(0xffe8c0,3,25,Math.PI/5,.4,1);
   flashlight.position.set(0,0,0);
   flashlight.target.position.set(0,0,-1);
@@ -306,12 +314,14 @@ function initRain(){
   const count=800;
   const pos=new Float32Array(count*3);
   for(let i=0;i<count;i++){
-    pos[i*3]=Math.random()*80-40;
+    pos[i*3]  =Math.random()*80-40;
     pos[i*3+1]=Math.random()*30;
     pos[i*3+2]=Math.random()*80-40;
   }
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const mat=new THREE.PointsMaterial({color:0xaaccdd,size:.12,transparent:true,opacity:.5,depthWrite:false});
+  const mat=new THREE.PointsMaterial({
+    color:0xaaccdd, size:.12, transparent:true, opacity:.5, depthWrite:false
+  });
   rainParticles=new THREE.Points(geo,mat);
   scene.add(rainParticles);
 }
@@ -322,43 +332,45 @@ function onresize(){
   renderer.setSize(innerWidth,innerHeight);
 }
 
-// === СВІТ ===
+/* ==================== ПОБУДОВА СВІТУ ==================== */
 function build(map){
-  if(world)return;world=true;
-  const T=4,h=map.length,w=map[0].length;
-  // Підлога
+  if(world) return;
+  world=true;
+  const T=4, h=map.length, w=map[0].length;
+
   box(w*T/2,-.2,h*T/2,w*T,.4,h*T,MAT.floor);
-  // Стеля
   box(w*T/2,3.6,h*T/2,w*T,.4,h*T,MAT.brickDark);
 
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const X=(x+.5)*T,Z=(y+.5)*T;
-    if(map[y][x]==="#") {
-      // Стіна
-      const isEdge=(x===0||y===0||x===w-1||y===h-1);
-      box(X,1.7,Z,T,3.4,T,(x+y)%3?MAT.brick:MAT.brickDark);
-      // Плінтус
-      box(X,.13,Z,T,.2,T,MAT.wood);
-      // Вікна на краях (декор)
-      if(isEdge && (x+y)%5===0){
-        const winMat=new THREE.MeshBasicMaterial({color:0x223344});
-        box(X,2.2,Z,T*.6,1.2,.15,winMat);
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const X=(x+.5)*T, Z=(y+.5)*T;
+      if(map[y][x]==="#"){
+        const isEdge=(x===0||y===0||x===w-1||y===h-1);
+        box(X,1.7,Z,T,3.4,T,(x+y)%3?MAT.brick:MAT.brickDark);
+        box(X,.13,Z,T,.2,T,MAT.wood);
+        if(isEdge&&(x+y)%5===0){
+          const winMat=new THREE.MeshBasicMaterial({color:0x223344});
+          box(X,2.2,Z,T*.6,1.2,.15,winMat);
+        }
+      } else {
+        if((x*7+y*3)%13===0) box(X,.02,Z,T*.8,.03,.1,MAT.wood);
       }
-    } else {
-      // Підлога з дошок
-      if((x*7+y*3)%13===0) box(X,.02,Z,T*.8,.03,.1,MAT.wood);
     }
   }
 
-  // Меблі / декорації
-  const decor=[[2,6,'table'],[14,8,'table'],[7,12,'table'],[5,5,'shelf'],[12,7,'shelf'],[4,11,'crate'],[15,5,'crate']];
+  const decor=[
+    [2,6,'table'],[14,8,'table'],[7,12,'table'],
+    [5,5,'shelf'],[12,7,'shelf'],
+    [4,11,'crate'],[15,5,'crate']
+  ];
   for(const [x,y,type] of decor){
     const g=new THREE.Group();
     g.position.set((x+.5)*T,0,(y+.5)*T);
     if(type==='table'){
       box(0,1.1,0,2.4,.15,1.2,MAT.wood,g);
-      for(const dx of [-1.05,1.05])for(const dz of [-.5,.5])
-        box(dx,.55,dz,.15,1.1,.15,MAT.wood,g);
+      for(const dx of [-1.05,1.05])
+        for(const dz of [-.5,.5])
+          box(dx,.55,dz,.15,1.1,.15,MAT.wood,g);
     } else if(type==='shelf'){
       box(0,1.4,0,.2,2.8,2,MAT.wood,g);
       for(let i=0;i<3;i++) box(.15,.8+i*.7,0,.1,.08,1.8,MAT.wood,g);
@@ -369,7 +381,6 @@ function build(map){
     scene.add(g);
   }
 
-  // Схованки (позначки)
   for(const [x,y] of [[2,6],[14,8],[7,12]]){
     const g=new THREE.Group();
     g.position.set((x+.5)*T,0,(y+.5)*T);
@@ -378,113 +389,138 @@ function build(map){
     scene.add(g);
   }
 
-  // Двері-вихід
   const exitG=new THREE.Group();
   exitG.position.set(16.5*T,0,15.5*T);
   box(0,1.5,0,2.2,3,.2,MAT.door,exitG);
-  const exitGlow=new THREE.Mesh(new THREE.PlaneGeometry(1.8,2.6),new THREE.MeshBasicMaterial({color:0x44ff88,transparent:true,opacity:.35,side:THREE.DoubleSide}));
-  exitGlow.position.set(0,1.5,-.15);exitG.add(exitGlow);
+  const exitGlow=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.8,2.6),
+    new THREE.MeshBasicMaterial({color:0x44ff88,transparent:true,opacity:.35,side:THREE.DoubleSide})
+  );
+  exitGlow.position.set(0,1.5,-.15);
+  exitG.add(exitGlow);
   scene.add(exitG);
 
-  // Ліхтарі / світло
-  const lightPositions=[[3,3],[9,2],[13,6],[6,10],[13,13],[4,14]];
-  for(const [x,y] of lightPositions){
+  for(const [x,y] of [[3,3],[9,2],[13,6],[6,10],[13,13],[4,14]]){
     const l=new THREE.PointLight(0xffd4a0,1.2,14,2);
     l.position.set((x+.5)*T,2.9,(y+.5)*T);
     scene.add(l);
-    // Лампа
     const lamp=new THREE.Mesh(new THREE.SphereGeometry(.15,8,6),MAT.glow);
-    lamp.position.copy(l.position);scene.add(lamp);
+    lamp.position.copy(l.position);
+    scene.add(lamp);
   }
 }
 
-// === ПЕРСОНАЖ ===
+/* ==================== ПЕРСОНАЖ ==================== */
 function person(isGranny=false){
   const g=new THREE.Group();
-  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.65,4,8),isGranny?MAT.dress:new THREE.MeshStandardMaterial({color:0x4b7864,roughness:.85}));
-  body.position.y=1;body.castShadow=true;g.add(body);
+  const body=new THREE.Mesh(
+    new THREE.CapsuleGeometry(.48,.65,4,8),
+    isGranny?MAT.dress:new THREE.MeshStandardMaterial({color:0x4b7864,roughness:.85})
+  );
+  body.position.y=1; g.add(body);
 
   const head=new THREE.Mesh(new THREE.SphereGeometry(.36,16,12),MAT.skin);
-  head.position.y=1.92;head.castShadow=true;g.add(head);
+  head.position.y=1.92; g.add(head);
 
   if(isGranny){
     const hair=new THREE.Mesh(new THREE.SphereGeometry(.4,14,10),MAT.hair);
-    hair.position.y=2.12;hair.scale.y=.65;g.add(hair);
+    hair.position.y=2.12; hair.scale.y=.65; g.add(hair);
     for(const x of [-.13,.13]){
       const e=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),MAT.eye);
-      e.position.set(x,1.98,.31);g.add(e);
+      e.position.set(x,1.98,.31); g.add(e);
     }
-    // Патли
     for(const x of [-.3,.3]){
       const h=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),MAT.hair);
-      h.position.set(x,1.7,.15);g.add(h);
+      h.position.set(x,1.7,.15); g.add(h);
     }
   } else {
-    const pack=new THREE.Mesh(new THREE.BoxGeometry(.55,.65,.28),new THREE.MeshStandardMaterial({color:0x283b36,roughness:.9}));
-    pack.position.set(0,1,-.45);pack.castShadow=true;g.add(pack);
-    // Очі
+    const pack=new THREE.Mesh(
+      new THREE.BoxGeometry(.55,.65,.28),
+      new THREE.MeshStandardMaterial({color:0x283b36,roughness:.9})
+    );
+    pack.position.set(0,1,-.45); g.add(pack);
     for(const x of [-.13,.13]){
       const e=new THREE.Mesh(new THREE.SphereGeometry(.04,8,6),MAT.eye);
-      e.position.set(x,1.98,.33);g.add(e);
+      e.position.set(x,1.98,.33); g.add(e);
     }
   }
   return g;
 }
 
-// === ПРЕДМЕТИ ===
+/* ==================== ПРЕДМЕТИ ==================== */
 function makeItem(it){
   const g=new THREE.Group();
   if(it.id==="gas"){
     const o=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.8,12),MAT.gasCan);
-    o.position.y=.45;g.add(o);
+    o.position.y=.45; g.add(o);
     const cap=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.15,8),MAT.metal);
-    cap.position.y=.9;g.add(cap);
+    cap.position.y=.9; g.add(cap);
   } else {
     const r=new THREE.Mesh(new THREE.TorusGeometry(.2,.055,8,16),MAT.gold);
-    r.rotation.x=Math.PI/2;r.position.y=.45;g.add(r);
+    r.rotation.x=Math.PI/2; r.position.y=.45; g.add(r);
     box(0,.2,0,.1,.4,.1,MAT.gold,g);
   }
-  // Світло навколо предмета
   const glowLight=new THREE.PointLight(0xffd4a0,.6,3);
-  glowLight.position.y=.5;g.add(glowLight);
+  glowLight.position.y=.5; g.add(glowLight);
 
-  // Бейдж з іконкою
-  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+  const canvas=document.createElement('canvas');
+  canvas.width=128; canvas.height=128;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='rgba(0,0,0,0.7)';
-  ctx.beginPath();ctx.arc(64,64,56,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#ffd4a0';ctx.lineWidth=4;ctx.stroke();
-  ctx.fillStyle='#fff';ctx.font='64px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.beginPath(); ctx.arc(64,64,56,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#ffd4a0'; ctx.lineWidth=4; ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.font='64px sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(it.icon,64,68);
-  const badge=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,depthTest:false}));
-  badge.scale.set(.8,.8,.8);badge.position.y=1.5;g.add(badge);
+
+  const badge=new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map:new THREE.CanvasTexture(canvas),
+      transparent:true, depthTest:false
+    })
+  );
+  badge.scale.set(.8,.8,.8);
+  badge.position.y=1.5;
+  g.add(badge);
 
   g.position.set((it.x+.5)*4,.15,(it.y+.5)*4);
-  scene.add(g);return g;
+  scene.add(g);
+  return g;
 }
 
-// === ОНОВЛЕННЯ СТАНУ ===
+/* ==================== ОНОВЛЕННЯ СТАНУ ==================== */
 function update(s){
   state=s;
+
   const slots=$("lobbyPlayers").children;
   for(let i=0;i<2;i++){
     const p=s.players[i];
-    slots[i].innerHTML=p?"<b>Гравець "+(i+1)+"</b>"+(p.name||"Гравець"):"<b>Гравець "+(i+1)+"</b>"+(i===0?"Очікуємо...":"Очікуємо друга...");
+    slots[i].innerHTML=p
+      ? "<b>Гравець "+(i+1)+"</b>"+(p.name||"Гравець")
+      : "<b>Гравець "+(i+1)+"</b>"+(i===0?"Очікуємо...":"Очікуємо друга...");
   }
-  if(!world&&s.map)build(s.map);
+
+  if(!world&&s.map) build(s.map);
 
   const seen=new Set();
   for(const p of s.players){
     seen.add(p.id);
     let m=players.get(p.id);
-    if(!m){m=person();scene.add(m);players.set(p.id,m)}
+    if(!m){ m=person(); scene.add(m); players.set(p.id,m); }
+
     m.visible=!p.hidden;
     m.position.set(p.x*4,0,p.y*4);
-    // Анімація ходьби
+
     if(m.userData.lastPos){
-      const moved=Math.hypot(m.position.x-m.userData.lastPos.x,m.position.z-m.userData.lastPos.z);
+      const moved=Math.hypot(
+        m.position.x-m.userData.lastPos.x,
+        m.position.z-m.userData.lastPos.z
+      );
       if(moved>0.01){
-        m.rotation.y=Math.atan2(m.position.x-m.userData.lastPos.x,m.position.z-m.userData.lastPos.z);
+        m.rotation.y=Math.atan2(
+          m.position.x-m.userData.lastPos.x,
+          m.position.z-m.userData.lastPos.z
+        );
         const bob=Math.sin(performance.now()*.01)*0.05;
         m.children[0].position.y=1+bob;
         m.children[1].position.y=1.92+bob;
@@ -497,41 +533,38 @@ function update(s){
       camera.position.set(p.x*4,hidden?.8:1.65,p.y*4);
     }
   }
-  for(const [id,m] of players)if(!seen.has(id)){scene.remove(m);players.delete(id)}
+
+  for(const [id,m] of players){
+    if(!seen.has(id)){ scene.remove(m); players.delete(id); }
+  }
 
   for(const it of s.items){
     if(it.taken){
-      if(items.has(it.id)){scene.remove(items.get(it.id));items.delete(it.id)}
+      if(items.has(it.id)){ scene.remove(items.get(it.id)); items.delete(it.id); }
     } else if(!items.has(it.id)){
       items.set(it.id,makeItem(it));
     }
   }
 
-  if(!granny){granny=person(true);scene.add(granny)}
+  if(!granny){ granny=person(true); scene.add(granny); }
   granny.position.set(s.granny.x*4,0,s.granny.y*4);
-
-  // Анімація бабки (погойдування)
   granny.children[0].position.y=1+Math.sin(performance.now()*.006)*0.04;
 
-  // Напрямок бабки (дивиться на ціль)
-  if(grannyTarget){
-    granny.rotation.y=Math.atan2(grannyTarget.x-granny.position.x,grannyTarget.z-granny.position.z);
-  } else {
-    granny.rotation.y+=0.01;
-  }
-
-  // Інвентар
   const me=s.players.find(p=>p.id===socket.id);
-  $("inventory").textContent="Інвентар: "+(me?.items?.map(i=>{
-    const icons={frontkey:'🗝️',carkey:'🔑',crowbar:'🔧',gas:'⛽'};
-    return icons[i]||i;
-  }).join(" ")||"порожній");
+  const icons={frontkey:'🗝️',carkey:'🔑',crowbar:'🔧',gas:'⛽'};
+  $("inventory").textContent="Інвентар: "+(me?.items?.map(i=>icons[i]||i).join(" ")||"порожній");
 
+  /* --- КНОПКА СТАРТУ --- */
   if(!s.started){
-    $("startGame").style.display=isHost?"block":"none";
-    $("startGame").disabled=s.players.length!==2;
-    $("startGame").textContent=s.players.length===2?"🎮 ПОЧАТИ ГРУ":"ЧЕКАЄМО ГРАВЦЯ ("+s.players.length+"/2)";
+    const count=s.players.length;
+    const realHost=(s.hostId===socket.id);
+    $("startGame").style.display=realHost?"block":"none";
+    $("startGame").disabled=count!==2;
+    $("startGame").textContent=count===2
+      ? "🎮 ПОЧАТИ ГРУ"
+      : "ЧЕКАЄМО ДРУГА ("+count+"/2)";
   }
+
   if(s.started){
     $("lobby").style.display="none";
     $("hud").style.display="block";
@@ -540,19 +573,20 @@ function update(s){
   }
 }
 
-// === МІНІ-КАРТА ===
+/* ==================== МІНІ-КАРТА ==================== */
 function drawMinimap(){
-  if(!state||!state.map)return;
-  const canvas=$("minimap"),ctx=canvas.getContext('2d');
-  const map=state.map,h=map.length,w=map[0].length;
+  if(!state||!state.map) return;
+  const canvas=$("minimap"), ctx=canvas.getContext('2d');
+  const map=state.map, h=map.length, w=map[0].length;
   const size=Math.min(canvas.width/w,canvas.height/h);
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    if(map[y][x]==='#'){ctx.fillStyle='#3a4a3a';}
-    else{ctx.fillStyle='#0e1a0e';}
-    ctx.fillRect(x*size,y*size,size,size);
+
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      ctx.fillStyle=map[y][x]==='#'?'#3a4a3a':'#0e1a0e';
+      ctx.fillRect(x*size,y*size,size,size);
+    }
   }
-  // Гравці
   for(const p of state.players){
     const isMe=p.id===socket.id;
     ctx.fillStyle=isMe?'#88ff88':'#88ccff';
@@ -560,40 +594,35 @@ function drawMinimap(){
     ctx.arc(p.x*size,p.y*size,size*0.6,0,Math.PI*2);
     ctx.fill();
   }
-  // Бабка
   if(state.granny){
     ctx.fillStyle='#ff4444';
     ctx.beginPath();
     ctx.arc(state.granny.x*size,state.granny.y*size,size*0.8,0,Math.PI*2);
     ctx.fill();
-    ctx.strokeStyle='#ff8888';ctx.lineWidth=1;ctx.stroke();
+    ctx.strokeStyle='#ff8888'; ctx.lineWidth=1; ctx.stroke();
   }
-  // Предмети
   for(const it of state.items){
-    if(it.taken)continue;
+    if(it.taken) continue;
     ctx.fillStyle='#ffdd66';
     ctx.fillRect((it.x+.5)*size-size*0.3,(it.y+.5)*size-size*0.3,size*0.6,size*0.6);
   }
 }
 
-// === ГОЛОВНИЙ ЦИКЛ ===
+/* ==================== ГОЛОВНИЙ ЦИКЛ ==================== */
 function loop(){
   requestAnimationFrame(loop);
-  if(!renderer)return;
+  if(!renderer) return;
   const d=Math.min(clock.getDelta(),0.1);
 
-  // Камера
   camera.rotation.order="YXZ";
   camera.rotation.y=yaw;
   camera.rotation.x=pitch;
 
-  // Анімація предметів
   for(const m of items.values()){
     m.rotation.y+=d*1.2;
     m.position.y=.15+Math.sin(performance.now()*.0025)*.09;
   }
 
-  // Дощ
   if(rainParticles){
     const pos=rainParticles.geometry.attributes.position;
     for(let i=0;i<pos.count;i++){
@@ -607,40 +636,38 @@ function loop(){
     pos.needsUpdate=true;
   }
 
-  // Стаміна
   if(started){
-    if(running&&stamina>0){stamina=Math.max(0,stamina-d*30)}
-    else{stamina=Math.min(100,stamina+d*15)}
+    if(running&&stamina>0) stamina=Math.max(0,stamina-d*30);
+    else stamina=Math.min(100,stamina+d*15);
     $("staminaFill").style.width=stamina+"%";
-  }
 
-  // Звук кроків
-  if(started&&!hidden&&(Math.abs(mx)+Math.abs(my)>0.1)){
-    footstepTimer-=d;
-    if(footstepTimer<=0){
-      playFootstep();
-      footstepTimer=running?0.35:0.55;
+    if(!hidden&&(Math.abs(mx)+Math.abs(my)>0.1)){
+      footstepTimer-=d;
+      if(footstepTimer<=0){
+        playFootstep();
+        footstepTimer=running?0.35:0.55;
+      }
     }
   }
 
   renderer.render(scene,camera);
 }
 
-// === МЕРЕЖА ===
+/* ==================== МЕРЕЖА ==================== */
 socket.on("connect",()=>status("Підключено до сервера! Створи кімнату або введи код друга."));
-socket.on("disconnect",()=>status("З'єднання втрачено. Перевір інтернет і онови сторінку."));
+socket.on("disconnect",()=>status("З'єднання втрачено. Онови сторінку."));
 socket.on("connect_error",()=>status("Не вдалося підключитися до сервера."));
 
 socket.on("joined",d=>{
-  roomCode=d.code;isHost=d.host;
+  roomCode=d.code;
+  isHost=d.host;
   $("room").textContent="Кімната: "+roomCode;
   $("copy").disabled=false;
+
   if(isHost){
     $("startGame").style.display="block";
-    $("startGame").disabled=true;
-    $("startGame").textContent="ЧЕКАЄМО ДРУГА (1/2)";
     status("Кімнату створено! Чекаємо на друга.");
-  }else{
+  } else {
     status("Ти приєднався до кімнати! Чекаємо запуску.");
   }
   say("Код кімнати: "+roomCode);
@@ -649,6 +676,7 @@ socket.on("joined",d=>{
 socket.on("state",update);
 socket.on("notice",say);
 socket.on("errorMessage",say);
+
 socket.on("gameStarted",()=>{
   $("lobby").style.display="none";
   $("hud").style.display="block";
@@ -673,7 +701,7 @@ socket.on("ended",d=>{
   }
 });
 
-// === КНОПКИ ===
+/* ==================== КНОПКИ ==================== */
 $("create").onclick=()=>{
   initAudio();
   const name=$("name").value.trim()||"Гравець";
@@ -681,34 +709,41 @@ $("create").onclick=()=>{
   status("Створюємо кімнату...");
   playTone(660,0.1,'sine',0.1);
 };
+
 $("enter").onclick=()=>{
   initAudio();
   const name=$("name").value.trim()||"Гравець";
   const code=$("code").value.trim().toUpperCase();
-  if(!code){status("Спочатку введи код кімнати друга.");return}
+  if(!code){ status("Спочатку введи код кімнати друга."); return; }
   socket.emit("joinRoom",{code,name});
   status("Шукаємо кімнату...");
 };
+
 $("code").addEventListener("input",()=>{
   $("code").value=$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
 });
+
 $("startGame").onclick=()=>socket.emit("startGame");
+
 $("copy").onclick=async()=>{
-  if(!roomCode)return;
+  if(!roomCode) return;
   try{
     if(navigator.clipboard&&navigator.clipboard.writeText){
       await navigator.clipboard.writeText(roomCode);
       say("Код скопійовано! Надішли його другу.");
     } else say("Код кімнати: "+roomCode);
-  }catch(e){say("Код кімнати: "+roomCode)}
+  }catch(e){ say("Код кімнати: "+roomCode); }
 };
 
 $("use").onclick=()=>{
-  let p=state?.players.find(p=>p.id===socket.id);
-  if(!p)return;
-  const it=state.items.filter(i=>!i.taken).sort((a,b)=>
-    Math.hypot(a.x+.5-p.x,a.y+.5-p.y)-Math.hypot(b.x+.5-p.x,b.y+.5-p.y)
-  )[0];
+  const p=state?.players.find(p=>p.id===socket.id);
+  if(!p) return;
+  const it=state.items
+    .filter(i=>!i.taken)
+    .sort((a,b)=>
+      Math.hypot(a.x+.5-p.x,a.y+.5-p.y)-
+      Math.hypot(b.x+.5-p.x,b.y+.5-p.y)
+    )[0];
   if(it&&Math.hypot(it.x+.5-p.x,it.y+.5-p.y)<1.25){
     socket.emit("interact",{itemId:it.id});
     playPickup();
@@ -729,29 +764,29 @@ $("drop").onclick=()=>{
 };
 
 $("run").onpointerdown=()=>{
-  running=true;run=true;
+  running=true;
   $("run").classList.add("active");
 };
 $("run").onpointerup=$("run").onpointercancel=()=>{
-  running=false;run=false;
+  running=false;
   $("run").classList.remove("active");
 };
 
-// === ДЖОЙСТИК ===
+/* ==================== ДЖОЙСТИК ==================== */
 let stickId=null;
-const area=$("stickArea"),stick=$("stick");
+const area=$("stickArea"), stick=$("stick");
 
 function stickMove(e){
   const r=area.getBoundingClientRect();
   let dx=e.clientX-r.left-r.width/2;
   let dy=e.clientY-r.top-r.height/2;
-  const n=Math.hypot(dx,dy),max=48;
-  if(n>max){dx=dx/n*max;dy=dy/n*max}
-  mx=dx/max;my=-dy/max;
+  const n=Math.hypot(dx,dy), max=48;
+  if(n>max){ dx=dx/n*max; dy=dy/n*max; }
+  mx=dx/max; my=-dy/max;
   stick.style.transform=`translate(${dx}px,${dy}px)`;
 }
 function resetStick(){
-  stickId=null;mx=my=0;
+  stickId=null; mx=my=0;
   stick.style.transform="translate(0,0)";
 }
 area.onpointerdown=e=>{
@@ -761,34 +796,34 @@ area.onpointerdown=e=>{
   stickMove(e);
 };
 area.onpointermove=e=>{
-  if(e.pointerId===stickId)stickMove(e);
+  if(e.pointerId===stickId) stickMove(e);
 };
 area.onpointerup=resetStick;
 area.onpointercancel=resetStick;
 
-// === КАМЕРА ===
-let lookId=null,lx=0,ly=0;
+/* ==================== КАМЕРА ==================== */
+let lookId=null, lx=0, ly=0;
 
 renderer.domElement.onpointerdown=e=>{
-  if(e.clientX<innerWidth*.38&&e.clientY>innerHeight*.55)return;
+  if(e.clientX<innerWidth*.38&&e.clientY>innerHeight*.55) return;
   lookId=e.pointerId;
-  lx=e.clientX;ly=e.clientY;
+  lx=e.clientX; ly=e.clientY;
   renderer.domElement.setPointerCapture(e.pointerId);
 };
 renderer.domElement.onpointermove=e=>{
-  if(e.pointerId!==lookId)return;
+  if(e.pointerId!==lookId) return;
   const dx=e.clientX-lx;
   const dy=e.clientY-ly;
-  lx=e.clientX;ly=e.clientY;
+  lx=e.clientX; ly=e.clientY;
   yaw-=dx*.006;
   pitch=Math.max(-1.1,Math.min(1.1,pitch-dy*.005));
 };
 renderer.domElement.onpointerup=()=>lookId=null;
 renderer.domElement.onpointercancel=()=>lookId=null;
 
-// === ВІДПРАВКА РУХУ ===
+/* ==================== ВІДПРАВКА РУХУ ==================== */
 setInterval(()=>{
-  if(!started||!state||hidden||Date.now()-lastMove<85)return;
+  if(!started||!state||hidden||Date.now()-lastMove<85) return;
   lastMove=Date.now();
   const dx=Math.sin(yaw)*my+Math.cos(yaw)*mx;
   const dy=Math.cos(yaw)*my-Math.sin(yaw)*mx;
@@ -797,7 +832,7 @@ setInterval(()=>{
   }
 },45);
 
-// === СТАРТ ===
+/* ==================== СТАРТ ==================== */
 init();
 
 })();
